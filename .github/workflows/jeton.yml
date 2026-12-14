@@ -1,0 +1,35 @@
+name: Renouveler le jeton Instagram
+
+# Le jeton Instagram expire au bout de 60 jours. Chaque lundi, on le prolonge
+# et on remplace le secret IG_TOKEN (il faut pour cela le secret GH_PAT).
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jeton:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prolonger le jeton
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: python3 scripts/publier.py jeton "$RUNNER_TEMP/jeton"
+
+      - name: Remplacer le secret IG_TOKEN
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret GH_PAT absent : le jeton a été prolongé mais pas enregistré (LISEZMOI, étape 4)."
+            exit 1
+          fi
+          gh secret set IG_TOKEN --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/jeton"
+          rm -f "$RUNNER_TEMP/jeton"
+          echo "Secret IG_TOKEN mis à jour."

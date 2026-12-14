@@ -1,0 +1,23 @@
+name: Vérifier la file d'attente
+
+# À chaque envoi : contrôle des dossiers à publier (JPEG, formats, légende…)
+# pour découvrir un problème tout de suite, pas à l'heure de la publication.
+on:
+  push:
+    branches: [main]
+    paths: ["a-publier/**", "scripts/**", "tests/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tests du script
+        run: python3 -m unittest discover -s tests -v
+      - name: Contrôle des dossiers
+        run: python3 scripts/publier.py verifier

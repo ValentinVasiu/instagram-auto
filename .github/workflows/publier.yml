@@ -1,0 +1,62 @@
+name: Publier sur Instagram
+
+# GitHub se réveille chaque heure à :45 (heure UTC, le script raisonne en heure de Paris).
+# S'il y a une publication dans l'heure qui suit, il attend l'heure pile puis publie.
+# Une publication manquée est rattrapée au réveil suivant, jusqu'à 2 h de retard.
+on:
+  schedule:
+    - cron: "45 * * * *"
+  workflow_dispatch:
+    inputs:
+      dossier:
+        description: "Publier CE dossier tout de suite (nom exact dans a-publier/). Vide = fonctionnement normal."
+        required: false
+        default: ""
+      essai:
+        description: "Essai : tout vérifier sans rien publier"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publier
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL }}
+          RETARD_MAX_MIN: ${{ vars.RETARD_MAX_MIN }}
+          DOSSIER: ${{ inputs.dossier }}
+          ESSAI: ${{ inputs.essai }}
+        run: |
+          options=()
+          if [ "$ESSAI" = "true" ]; then options+=(--essai); fi
+          if [ -n "$DOSSIER" ]; then options+=(--dossier "$DOSSIER"); fi
+          python3 scripts/publier.py creneau "${options[@]}"
+
+      - name: Enregistrer dans le dépôt
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for d in a-publier publie manque; do
+            if [ -e "$d" ] || git ls-files --error-unmatch "$d" >/dev/null 2>&1; then git add -A "$d"; fi
+          done
+          if git diff --cached --quiet; then echo "Rien à enregistrer."; exit 0; fi
+          git commit -q -m "Publication du $(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
+          for i in 1 2 3 4 5; do
+            if git pull -q --rebase && git push -q; then exit 0; fi
+            sleep $((i * 5))
+          done
+          echo "::error::Publication faite mais pas enregistrée dans le dépôt (le contrôle des doublons évitera une 2e publication)."
+          exit 1
