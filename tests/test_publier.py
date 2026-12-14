@@ -106,6 +106,8 @@ class FausseAPI:
                         return self.repondre(400, {"error": {"message": "Invalid parameter alt_text", "code": 100}})
                     api.compteur += 1
                     return self.repondre(200, {"id": f"C{api.compteur}"})
+                if morceaux == ["1789", "content_publishing_limit"]:
+                    return self.repondre(200, {"data": [{"quota_usage": 2, "config": {"quota_total": 50, "quota_duration": 86400}}]})
                 if morceaux == ["1789", "media_publish"]:
                     return self.repondre(200, {"id": "M" + params["creation_id"]})
                 if len(morceaux) == 1 and morceaux[0].startswith("C"):
@@ -364,6 +366,16 @@ class Creneau(Base):
         self.assertEqual(self.api.creations(), [])
         self.assertEqual(self.sommeils, [])
         self.assertIn("bien en ligne", self.sortie)
+
+    def test_essai_verifie_le_jeton_meme_file_vide(self):
+        self.assertEqual(self.lancer("creneau", "--essai"), 0, self.sortie)
+        self.assertIn("Jeton accepté, compte : @valentinvasiu", self.sortie)
+        self.assertIn("2 publication(s) sur 50", self.sortie)
+
+    def test_essai_jeton_refuse(self):
+        os.environ["IG_TOKEN"] = "MAUVAIS"
+        self.assertEqual(self.lancer("creneau", "--essai"), 1)
+        self.assertIn("inaccessible", self.sortie)
 
     def test_dossier_force(self):
         self.dossier("2026-12-20_12h30_plus-tard", images=1)

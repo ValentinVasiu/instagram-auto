@@ -455,6 +455,24 @@ def compte(api: API) -> Tuple[str, str]:
                     "(LISEZMOI, étape 3)")
 
 
+def verifier_acces(api: API) -> bool:
+    """Essai : le jeton ouvre-t-il le compte, et le droit de publier est-il là ?"""
+    try:
+        ig_id, pseudo = compte(api)
+    except ErreurAPI as e:
+        dire(f"! Compte Instagram inaccessible : {e}")
+        return False
+    dire(f"Jeton accepté, compte : @{pseudo} ({ig_id})")
+    try:
+        quota = api.get(f"{ig_id}/content_publishing_limit", fields="quota_usage,config").get("data", [{}])[0]
+        total = quota.get("config", {}).get("quota_total", "?")
+        dire(f"Droit de publier : oui ({quota.get('quota_usage', 0)} publication(s) sur {total} ces dernières 24 h)")
+    except ErreurAPI as e:
+        dire(f"! Droit de publier non confirmé : {e}")
+        return False
+    return True
+
+
 def attendre_conteneur(api: API, conteneur: str, pas: int, maximum: int) -> None:
     ecoule = 0  # compté en pas d'attente (pas en horloge réelle) : testable et prévisible
     while True:
@@ -679,6 +697,9 @@ def cmd_creneau(args) -> int:
         suivantes = [p.name for p in file_attente() if (date_du_nom(p.name) or maintenant) > maintenant]
         dire(f"Rien à publier dans les {avance_max} prochaines minutes."
              + (f" Prochaine : {suivantes[0]}" if suivantes else " La file est vide."))
+        if essai and os.environ.get("IG_TOKEN", "").strip():
+            if not verifier_acces(API(os.environ["IG_TOKEN"].strip())):
+                return 1
         resume_ci(resume)
         return 1 if manquees else 0
 
@@ -694,6 +715,8 @@ def cmd_creneau(args) -> int:
             resume_ci(resume + [f"- ❌ jeton refusé par Instagram : {e}"])
             return 1
         dire(f"Compte : @{pseudo}")
+        if essai and not verifier_acces(api):
+            return 1
     elif not essai:
         dire("! Secret IG_TOKEN absent : impossible de publier (voir LISEZMOI, étape 3).")
         return 1
