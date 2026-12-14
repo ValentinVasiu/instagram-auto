@@ -1,7 +1,8 @@
 name: Renouveler le jeton Instagram
 
-# Le jeton Instagram expire au bout de 60 jours. Chaque lundi, on le prolonge
-# et on remplace le secret IG_TOKEN (il faut pour cela le secret GH_PAT).
+# Seul un jeton de la connexion Instagram (qui commence par « IG ») expire, au bout de 60 jours :
+# chaque lundi, on le prolonge et on remplace le secret IG_TOKEN (il faut pour cela le secret GH_PAT).
+# Le jeton de la connexion unifiée (utilisateur système) n'expire pas : ce workflow ne fait alors rien.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -26,6 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
+          if [ ! -s "$RUNNER_TEMP/jeton" ]; then echo "Rien à remplacer."; exit 0; fi
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Secret GH_PAT absent : le jeton a été prolongé mais pas enregistré (LISEZMOI, étape 4)."
             exit 1

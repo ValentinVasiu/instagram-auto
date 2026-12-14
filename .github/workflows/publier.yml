@@ -34,6 +34,7 @@ jobs:
       - name: Publier
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
           MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL }}
           RETARD_MAX_MIN: ${{ vars.RETARD_MAX_MIN }}
           DOSSIER: ${{ inputs.dossier }}

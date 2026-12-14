@@ -70,28 +70,29 @@ Dans l'appli Instagram : le compte doit être **Créateur** ou **Entreprise**
 
 ### 3. Jeton Instagram → secret `IG_TOKEN`
 
-1. Sur [developers.facebook.com/apps](https://developers.facebook.com/apps), *Créer une app*.
-   Cas d'utilisation : **gérer les messages et le contenu sur Instagram** (API Instagram).
-2. Dans l'app : *API Instagram* → **Configuration de l'API avec la connexion Instagram**
-   → *Générer des tokens d'accès* → *Ajouter un compte* → se connecter avec @valentinvasiu.
-   Si Meta le demande : ajouter le compte comme testeur (*Rôles de l'app*) et accepter l'invitation
-   dans Instagram → Paramètres → *Applications et sites web*.
-3. Autorisations nécessaires : `instagram_business_basic` et `instagram_business_content_publish`.
+Depuis fin 2026, les nouvelles apps Meta passent par la **connexion unifiée** (Facebook Login for Business).
+Son jeton d'utilisateur système **n'expire jamais**.
+
+1. App Meta « Publication auto VV » (developers.facebook.com), rattachée au portefeuille business
+   « Valentin Vasiu ». Cas d'utilisation : *Gérer les messages et les contenus sur Instagram*.
+2. *Rôles dans l'application* → @valentinvasiu en **Testeur(se) Instagram**, invitation acceptée dans
+   Instagram → Paramètres → *Applications et sites web* → *Invitations de testeur*.
+3. *Cas d'utilisation* → *API setup with Unified login* → *2. Générez des tokens d'accès* → *Ajouter un compte*.
+   Autorisations nécessaires : `instagram_basic` et `instagram_content_publish`.
 4. Copier le jeton, puis dans ce dépôt : *Settings* → *Secrets and variables* → *Actions*
    → *New repository secret* → nom `IG_TOKEN`, valeur : le jeton.
+5. Si l'essai (étape 5) dit « compte Instagram introuvable » : *Variables* → `IG_USER_ID` = l'identifiant
+   du compte Instagram professionnel.
 
-L'app peut rester en mode développement : elle ne publie que sur votre propre compte.
+Le script reconnaît le type de jeton : `EAA…` (connexion unifiée, graph.facebook.com) ou `IG…`
+(ancienne connexion Instagram, graph.instagram.com).
 
-### 4. Renouvellement automatique du jeton → secret `GH_PAT`
+### 4. Renouvellement du jeton (seulement pour un jeton `IG…`)
 
-Le jeton Instagram dure 60 jours. Chaque lundi, le workflow *Renouveler le jeton Instagram*
-le prolonge, à condition de pouvoir réécrire le secret :
-
-1. [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new)
-   → *Repository access : Only select repositories* → ce dépôt
-   → *Permissions* → *Secrets : Read and write* → durée : 1 an.
-2. L'enregistrer comme secret `GH_PAT` (même endroit que `IG_TOKEN`).
-3. Noter dans l'agenda de le refaire dans un an.
+Inutile avec la connexion unifiée. Avec un jeton `IG…` (60 jours), le workflow
+*Renouveler le jeton Instagram* le prolonge chaque lundi s'il peut réécrire le secret :
+créer un jeton GitHub ([github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new),
+ce dépôt seulement, *Secrets : Read and write*) et l'enregistrer comme secret `GH_PAT`.
 
 ### 5. Premier essai
 
@@ -119,5 +120,5 @@ le script vérifie le jeton, les dossiers et l'accès aux fichiers en ligne, **s
 python3 -m unittest discover -s tests -v
 ```
 
-API utilisée : Instagram API avec connexion Instagram, `graph.instagram.com/v27.0`
-(version à mettre à jour vers 2028 : variable `IG_API_BASE` ou constante dans le script).
+API utilisée : API Instagram, `graph.facebook.com/v27.0` (connexion unifiée) ou `graph.instagram.com/v27.0`
+(version à mettre à jour vers 2028 : constante `API_VERSION` dans le script, ou variable `IG_API_BASE`).

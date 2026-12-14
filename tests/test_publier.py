@@ -95,6 +95,10 @@ class FausseAPI:
                 morceaux = chemin.split("/")[2:]  # après /v27.0/
                 if morceaux == ["me"]:
                     return self.repondre(200, {"user_id": "1789", "username": "valentinvasiu"})
+                if morceaux == ["me", "accounts"]:
+                    return self.repondre(200, {"data": [{"id": "P1"}, {"id": "P2", "instagram_business_account": {"id": "1789", "username": "valentinvasiu"}}]})
+                if morceaux == ["1789"]:
+                    return self.repondre(200, {"id": "1789", "username": "valentinvasiu"})
                 if morceaux == ["1789", "media"] and methode == "GET":
                     return self.repondre(200, {"data": api.medias_recents})
                 if morceaux == ["1789", "media"]:
@@ -379,12 +383,46 @@ class Creneau(Base):
         self.maintenant = datetime(2026, 12, 15, 12, 30, tzinfo=PARIS)
         self.dossier("2026-12-15_12h30", images=1)
         self.assertEqual(self.lancer("creneau"), 1)
-        self.assertIn("refuse le jeton", self.sortie)
+        self.assertIn("Compte Instagram inaccessible", self.sortie)
         self.assertTrue((self.tmp / "a-publier" / "2026-12-15_12h30").exists())
 
 
+class Connexions(Base):
+    def test_adresse_selon_le_jeton(self):
+        os.environ.pop("IG_API_BASE")
+        self.assertEqual(publier.api_base("IGAAabc"), "https://graph.instagram.com/v27.0")
+        self.assertEqual(publier.api_base("EAAGabc"), "https://graph.facebook.com/v27.0")
+
+    def test_compte_par_les_pages(self):
+        appels_avant = len(self.api.appels)
+        ig_id, pseudo = publier.compte(publier.API("JETON"))
+        self.assertEqual((ig_id, pseudo), ("1789", "valentinvasiu"))
+        self.assertEqual(self.api.appels[appels_avant][1], "/v27.0/me/accounts")
+
+    def test_compte_impose(self):
+        os.environ["IG_USER_ID"] = "1789"
+        try:
+            self.assertEqual(publier.compte(publier.API("JETON")), ("1789", "valentinvasiu"))
+        finally:
+            os.environ.pop("IG_USER_ID")
+
+    def test_publication_jeton_facebook(self):
+        self.maintenant = datetime(2026, 12, 15, 12, 30, tzinfo=PARIS)
+        self.dossier("2026-12-15_12h30", images=1)
+        self.assertEqual(self.lancer("creneau"), 0, self.sortie)
+        self.assertEqual(len(self.api.publications()), 1)
+
+
 class Jeton(Base):
+    def test_jeton_permanent(self):
+        os.environ["IG_TOKEN"] = "EAAGpermanent"
+        cible = self.tmp / "jeton"
+        self.assertEqual(self.lancer("jeton", str(cible)), 0)
+        self.assertFalse(cible.exists())
+        self.assertIn("n'expire pas", self.sortie)
+
     def test_renouvellement(self):
+        os.environ["IG_TOKEN"] = "IGJETON"
         cible = self.tmp / "jeton"
         self.assertEqual(self.lancer("jeton", str(cible)), 0)
         self.assertEqual(cible.read_text(), "NOUVEAU")

@@ -81,8 +81,17 @@ def reglage_minutes(nom: str, defaut: int) -> int:
     return int(valeur) if valeur.isdigit() else defaut
 
 
-def api_base() -> str:
-    return os.environ.get("IG_API_BASE", "https://graph.instagram.com/v27.0").rstrip("/")
+API_VERSION = "v27.0"
+
+
+def api_base(jeton: str = "") -> str:
+    """Adresse de l'API d'après le jeton : « IG… » = connexion Instagram (graph.instagram.com),
+    sinon jeton Facebook / utilisateur système de la connexion unifiée (graph.facebook.com)."""
+    explicite = os.environ.get("IG_API_BASE", "").strip()
+    if explicite:
+        return explicite.rstrip("/")
+    hote = "graph.instagram.com" if jeton.startswith("IG") else "graph.facebook.com"
+    return f"https://{hote}/{API_VERSION}"
 
 
 def url_renouvellement() -> str:
@@ -400,7 +409,7 @@ def requete_json(url: str, methode: str = "GET", donnees: Optional[Dict[str, str
 class API:
     def __init__(self, jeton: str):
         self.jeton = jeton
-        self.base = api_base()
+        self.base = api_base(jeton)
 
     def appel(self, methode: str, chemin: str, **params) -> dict:
         params = {k: str(v) for k, v in params.items() if v is not None}
@@ -427,11 +436,23 @@ class API:
 
 
 def compte(api: API) -> Tuple[str, str]:
-    moi = api.get("me", fields="user_id,username")
-    ig_id = str(moi.get("user_id") or moi.get("id") or "")
-    if not ig_id:
-        raise ErreurAPI("identifiant du compte introuvable dans la réponse de /me")
-    return ig_id, moi.get("username", "?")
+    """Identifiant du compte Instagram à publier, et son nom d'utilisateur."""
+    impose = os.environ.get("IG_USER_ID", "").strip()
+    if impose:
+        return impose, api.get(impose, fields="username").get("username", "?")
+    if api.jeton.startswith("IG"):  # connexion Instagram : /me est le compte lui-même
+        moi = api.get("me", fields="user_id,username")
+        ig_id = str(moi.get("user_id") or moi.get("id") or "")
+        if ig_id:
+            return ig_id, moi.get("username", "?")
+    else:  # jeton Facebook : on cherche le compte Instagram relié
+        pages = api.get("me/accounts", fields="instagram_business_account{id,username}", limit=50)
+        for page in pages.get("data", []):
+            ig = page.get("instagram_business_account")
+            if ig and ig.get("id"):
+                return str(ig["id"]), ig.get("username", "?")
+    raise ErreurAPI("compte Instagram introuvable avec ce jeton : renseigner la variable IG_USER_ID "
+                    "(LISEZMOI, étape 3)")
 
 
 def attendre_conteneur(api: API, conteneur: str, pas: int, maximum: int) -> None:
@@ -668,8 +689,8 @@ def cmd_creneau(args) -> int:
         try:
             ig_id, pseudo = compte(api)
         except ErreurAPI as e:
-            dire(f"! Instagram refuse le jeton : {e}")
-            dire("  Le jeton a sans doute expiré : en générer un nouveau (LISEZMOI, étape 3).")
+            dire(f"! Compte Instagram inaccessible : {e}")
+            dire("  Jeton expiré ou incomplet : voir LISEZMOI, étape 3.")
             resume_ci(resume + [f"- ❌ jeton refusé par Instagram : {e}"])
             return 1
         dire(f"Compte : @{pseudo}")
@@ -847,6 +868,9 @@ def cmd_jeton(args) -> int:
     if not jeton:
         dire("Secret IG_TOKEN absent.")
         return 1
+    if not jeton.startswith("IG"):
+        dire("Jeton de la connexion unifiée (utilisateur système) : il n'expire pas, rien à renouveler.")
+        return 0
     url = f"{url_renouvellement()}?{urllib.parse.urlencode({'grant_type': 'ig_refresh_token', 'access_token': jeton})}"
     try:
         reponse = requete_json(url)
